@@ -717,8 +717,7 @@ local function doActorMisc(env, actor)
 			enemyDB:NewMod("DamageTakenOverTime", "INC", effect, "Withered", { type = "Multiplier", var = "WitheredStack", limit = 10 } )
 			local chaosHitEffect = modDB:Max(nil, "WitherChaosHitEffectStack")
 			if chaosHitEffect then
-				local playerStackLimit = enemyDB:Override(nil, "WitheredStacksFromYou") or 10
-				enemyDB:NewMod("ChaosDamageTaken", "INC", chaosHitEffect, "Withered", ModFlag.Hit, { type = "Multiplier", var = "WitheredStack", limit = playerStackLimit })
+				enemyDB:NewMod("ChaosDamageTaken", "INC", chaosHitEffect, "Withered", ModFlag.Hit, { type = "Multiplier", var = "WitheredStack", limit = 10 })
 			end
 		end
 		if modDB:Flag(nil, "Condition:CanInflictIncision") then
@@ -2592,7 +2591,10 @@ function calcs.perform(env, skipEHP)
 		if activeSkill.skillModList:Flag(nil, "Condition:CanWither") or (activeSkill.minion and env.minion and env.minion.modDB:Flag(nil, "Condition:CanWither")) then
 			local effect = activeSkill.minion and 5 or m_floor(5 * (1 + modDB:Sum("INC", nil, "WitherEffect") / 100))
 			modDB:NewMod("WitherEffectStack", "MAX", effect)
-			if not activeSkill.minion and modDB:Flag(nil, "WitheredAddsChaosHitDamageTaken") then
+			-- Apply the same proxy exclusions as player trigger sources.
+			local skillTypes = activeSkill.skillTypes
+			local usedByProxy = skillTypes[SkillType.OtherThingUsesSkill] or skillTypes[SkillType.UsedByProxy] or skillFlags.totem or skillFlags.trap or skillFlags.mine
+			if not activeSkill.minion and not usedByProxy and modDB:Flag(nil, "WitheredAddsChaosHitDamageTaken") then
 				modDB:NewMod("WitherChaosHitEffectStack", "MAX", effect)
 			end
 		end

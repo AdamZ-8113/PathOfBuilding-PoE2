@@ -161,12 +161,6 @@ describe("TestAilments", function()
 
 		build.configTab.input.customMods = build.configTab.input.customMods .. "\n20% increased Withered Magnitude"
 		assert.near(baseChaosHit * 1.6, outputAtStacks(1, 10).AverageHit, 0.0001)
-
-		build.configTab.input.witheredStacksFromYou = 4
-		assert.near(baseChaosHit * 1.24, outputAtStacks(1, 10).AverageHit, 0.0001)
-		assert.near(baseChaosHit * 1.06, outputAtStacks(1, 1).AverageHit, 0.0001)
-		build.configTab.input.witheredStacksFromYou = 0
-		assert.near(baseChaosHit, outputAtStacks(1, 10).AverageHit, 0.0001)
 	end)
 
 	it("keeps minion-only Withered and minion damage over time when the player takes Withering Disintegration", function()
@@ -194,6 +188,60 @@ describe("TestAilments", function()
 		assert.near(baseline.TotalDPS, withKeystone.TotalDPS, 0.0001)
 		assert.near(baseline.TotalDotDPS, withKeystone.TotalDotDPS, 0.0001)
 	end)
+
+	it("limits the minion Withered modifier to minions with Withering Disintegration", function()
+		build.skillsTab:PasteSocketGroup("Essence Drain 15/0  1")
+		build.skillsTab:PasteSocketGroup("Skeletal Sniper 15/0  1")
+		build.configTab.input.multiplierWitheredStackCount = 10
+		build.configTab.input.customMods = "Minions have 10% chance to inflict Withered on Hit"
+		build.configTab:BuildModList()
+		runCallback("OnFrame")
+
+		local baseChaosHit = build.calcsTab.mainOutput.AverageHit
+		assert.is_true(baseChaosHit > 0)
+
+		build.configTab.input.customMods = build.configTab.input.customMods .. "\nWithered you inflict also increases Chaos Hit Damage Taken"
+		build.configTab:BuildModList()
+		runCallback("OnFrame")
+		assert.near(baseChaosHit, build.calcsTab.mainOutput.AverageHit, 0.0001)
+
+		build.mainSocketGroup = 2
+		build.buildFlag = true
+		runCallback("OnFrame")
+		local env = build.calcsTab.mainEnv
+		assert.is_true(env.minion.modDB:Flag(nil, "Condition:CanWither"))
+		assert.are.equal(50, env.enemy.modDB:Sum("INC", nil, "DamageTakenOverTime"))
+		assert.are.equal(0, env.enemy.modDB:Sum("INC", { flags = ModFlag.Hit }, "ChaosDamageTaken"))
+	end)
+
+	for _, source in ipairs({
+		{ name = "Spell Totem", gems = "Spell Totem 15/0  1\nSpark 15/0  1\nWithering Touch 1/0  1" },
+		{ name = "Mirage Archer", gems = "Mirage Archer 1/0  1\nLightning Arrow 15/0  1\nWithering Touch 1/0  1", weapon = "Crude Bow" },
+	}) do
+		it("keeps ordinary Withered from " .. source.name .. " without granting the Withering Disintegration bonus", function()
+			if source.weapon then
+				local weapon = new("Item"):Item("New Item\n" .. source.weapon)
+				build.itemsTab:AddItem(weapon, true)
+				build.itemsTab.slots["Weapon 1"]:SetSelItemId(weapon.id)
+			end
+			build.skillsTab:PasteSocketGroup("Essence Drain 15/0  1")
+			build.skillsTab:PasteSocketGroup(source.gems)
+			build.configTab.input.multiplierWitheredStackCount = 10
+			build.configTab.input.customMods = "Gain 20% of Damage as Extra Chaos Damage"
+			build.configTab:BuildModList()
+			runCallback("OnFrame")
+
+			local baseChaosHit = build.calcsTab.mainOutput.AverageHit
+			assert.is_true(baseChaosHit > 0)
+
+			build.configTab.input.customMods = build.configTab.input.customMods .. "\nWithered you inflict also increases Chaos Hit Damage Taken"
+			build.configTab:BuildModList()
+			runCallback("OnFrame")
+
+			assert.are.equal(50, build.calcsTab.mainEnv.enemy.modDB:Sum("INC", nil, "DamageTakenOverTime"))
+			assert.near(baseChaosHit, build.calcsTab.mainOutput.AverageHit, 0.0001)
+		end)
+	end
 
 	it("increases the Withered player's damage taken over time without scaling hits", function()
 		build.configTab.input.enemyChaosDamage = 100
