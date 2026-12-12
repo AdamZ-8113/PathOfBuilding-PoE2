@@ -715,8 +715,8 @@ function buildMode:SyncLoadouts(skipBuildPlannerSync)
 			local specTitle = spec.title or "Default"
 			t_insert(treeList, (spec.treeVersion ~= latestTreeVersion and ("["..treeVersions[spec.treeVersion].display.."] ") or "")..specTitle)
 			local tree = treeList[#treeList]
-			-- only exact match loadouts
-			if (oneItem or itemList[tree]) and (oneSkill or skillList[tree]) and (oneConfig or configList[tree]) then
+			-- The version prefix is only part of the tree's display name.
+			if (oneItem or itemList[specTitle]) and (oneSkill or skillList[specTitle]) and (oneConfig or configList[specTitle]) then
 				t_insert(filteredList, tree)
 				t_insert(self.loadoutsList, filteredSpecs[id])
 			end
@@ -750,7 +750,8 @@ function buildMode:SyncLoadouts(skipBuildPlannerSync)
 		local spec = self.treeTab.specList[self.treeTab.activeSpec]
 		local treeName = spec and spec.title or "Default"
 		for i, loadout in ipairs(filteredList) do
-			if loadout == treeName then
+			local loadoutSpec = self.loadoutsList[i - 1]
+			if (loadoutSpec and loadoutSpec == spec) or (not loadoutSpec and loadout == treeName) then
 				local linkMatch = string.match(treeName, "%{(%w+)%}") or treeName
 				if linkMatch then
 					local skillName = self.skillsTab.skillSets[self.skillsTab.activeSkillSetId].title or "Default"
@@ -913,27 +914,21 @@ function buildMode:GetLoadoutByName(loadoutName)
 		return nil
 	end
 
-	-- trees have a different structure with id/name pairs
-	-- return id as soon as it's found
-	local function findNamedSetId(treeList, value, setSpecialLinks)
-		for id, spec in ipairs(treeList) do
-			if value == spec then
-				return id
-			else
-				local linkMatch = string.match(value, "%{(%w+)%}")
-				if linkMatch then
-					return setSpecialLinks[linkMatch]["setId"]
-				end
-			end
-		end
-		return nil
+	-- Prefer the displayed tree name to distinguish versions, then match sets by saved title.
+	local specId = isValueInArray(self.treeTab:GetSpecList(), loadoutName)
+	if specId then
+		loadoutName = self.treeTab.specList[specId].title or "Default"
+	else
+		local link = self.treeListSpecialLinks[loadoutName:match("%{(%w+)%}")]
+		specId = link and link.setId or isValueInArrayPred(self.treeTab.specList, function(spec)
+			return (spec.title or "Default") == loadoutName
+		end)
 	end
 
 	local oneSkill = self.skillsTab and #self.skillsTab.skillSetOrderList == 1
 	local oneItem = self.itemsTab and #self.itemsTab.itemSetOrderList == 1
 	local oneConfig = self.configTab and #self.configTab.configSetOrderList == 1
 
-	local specId = findNamedSetId(self.treeTab:GetSpecList(), loadoutName, self.treeListSpecialLinks)
 	local itemId = oneItem and self.itemsTab.itemSetOrderList[1] or findSetId(self.itemsTab.itemSetOrderList, loadoutName, self.itemsTab.itemSets,
 		self.itemListSpecialLinks)
 	local skillId = oneSkill and self.skillsTab.skillSetOrderList[1] or findSetId(self.skillsTab.skillSetOrderList, loadoutName, self.skillsTab.skillSets,

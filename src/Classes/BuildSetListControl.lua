@@ -13,6 +13,10 @@ function BuildSetListClass:BuildSetListControl(anchor, rect, buildMode)
 	self:ListControl(anchor, rect, 16, "VERTICAL", true, buildMode.loadoutsList)
 	self.buildMode = buildMode
 	self.buildSetService = new("BuildSetService"):BuildSetService(buildMode)
+	local function selectedLoadoutName()
+		-- The dropdown includes the tree version and has a heading before the loadouts.
+		return buildMode.controls.buildLoadouts.list[self.selIndex + 1]
+	end
 	self.controls.new = new("ButtonControl"):ButtonControl({ "BOTTOMLEFT", self, "TOP" }, { -190, -4, 60, 18 }, "New",
 		function()
 			self:NewLoadout()
@@ -26,7 +30,7 @@ function BuildSetListClass:BuildSetListControl(anchor, rect, buildMode)
 	end
 	self.controls.copy = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.rename, "RIGHT" }, { 5, 0, 60, 18 }, "Copy",
 		function()
-			self:CopyLoadout(self.selValue.title)
+			self:CopyLoadout(selectedLoadoutName())
 		end)
 	self.controls.copy.enabled = function()
 		return self.selValue ~= nil
@@ -49,9 +53,7 @@ function BuildSetListClass:BuildSetListControl(anchor, rect, buildMode)
 					configSetId = 0,
 				})
 			else
-				local loadoutNameToCopy = self.selValue.title or "Default"
-				local build = buildMode:GetLoadoutByName(loadoutNameToCopy)
-				self:CustomLoadout(build)
+				self:CustomLoadout(buildMode:GetLoadoutByName(selectedLoadoutName()))
 			end
 		end)
 	return self
@@ -70,9 +72,9 @@ end
 function BuildSetListClass:CopyLoadout(loadoutName)
 	self:BasicLoadoutPopup({
 		popupTitle = "Copy Loadout",
-		defaultName = loadoutName,
+		defaultName = self.selValue.title,
 		saveCallback = function(newName)
-			self.buildSetService:CopyLoadout(loadoutName or "Default", newName)
+			self.buildSetService:CopyLoadout(loadoutName, newName)
 		end,
 	})
 end

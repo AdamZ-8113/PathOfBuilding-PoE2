@@ -52,6 +52,22 @@ describe("TestLoadouts", function()
 		end)
 
 		describe("CopyLoadout", function()
+			it("copies an older tree and matches its sets without the displayed version prefix", function()
+				build.treeTab:ConvertToVersion("0_5", true, false)
+				build:CopyLoadout("Default", "Second")
+
+				assert.are.equal("0_5", build.spec.treeVersion)
+				assert.are.equal(2, build.activeLoadout)
+				assert.are.equal(2, #build.loadoutsList)
+				local names = build.controls.buildLoadouts.list
+				assert.are.same({ specId = 2, itemSetId = 2, skillSetId = 2, configSetId = 2 }, build:GetLoadoutByName(names[3]))
+				build.controls.buildLoadouts:SetSel(2)
+				assert.are.equal(1, build.treeTab.activeSpec)
+				assert.are.equal(1, build.itemsTab.activeItemSetId)
+				assert.are.equal(1, build.skillsTab.activeSkillSetId)
+				assert.are.equal(1, build.configTab.activeConfigSetId)
+			end)
+
 			it("Copies a loadout with a new name", function()
 				local loadoutName = "Loadout Name"
 				local newSpec, newItemSet, newSkillSet, newConfigSet = build:CopyLoadout("Default", loadoutName)
@@ -639,6 +655,23 @@ describe("TestLoadouts", function()
 	end)
 
 	describe("BuildSetListControl", function()
+		it("uses the selected backup tree when copying after a conversion", function()
+			build.treeTab:ConvertToVersion("0_5", true, false)
+			build.treeTab:ConvertToVersion(latestTreeVersion, false, false)
+			local list = new("BuildSetListControl"):BuildSetListControl(nil, { 0, 0, 380, 200 }, build)
+			list:SelectIndex(1)
+			list.controls.custom:Click()
+			assert.are.equal(2, main.popups[1].controls.treeDropDown.selIndex)
+			main:ClosePopup()
+
+			list.controls.copy:Click()
+			local controls = main.popups[1].controls
+			controls.edit:SetText("Backup", true)
+			controls.save:Click()
+			assert.are.equal("Backup", build.spec.title)
+			assert.are.equal("0_5", build.spec.treeVersion)
+		end)
+
 		it("passes the loadout title through the F2 rename shortcut", function()
 			build:NewLoadout("Second")
 			local loadoutList = new("BuildSetListControl"):BuildSetListControl(nil, { 0, 0, 380, 200 }, build)
