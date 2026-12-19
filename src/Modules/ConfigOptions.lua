@@ -216,6 +216,7 @@ local configSettings = {
 			modList:NewMod("Condition:WarcryMaxHit", "FLAG", true, "Config")
 		end
 	end },
+	{ var = "ancestralChannelTime", type = "float", label = "Channel duration (seconds):", ifSkillData = "sustainTimeMultiplier", tooltip = "Time you channel a sustained Strike. Ancestors copy up to one sustain interval. Defaults to one interval." },
 	{ var = "EVBypass", type = "check", label = "Disable Emperor's Vigilance Bypass", ifCond = "EVBypass", apply = function(val, modList, enemyModList)
 		modList:NewMod("Condition:EVBypass", "FLAG", true, "Config")
 	end },
