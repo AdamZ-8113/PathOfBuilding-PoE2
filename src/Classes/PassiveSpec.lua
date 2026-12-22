@@ -114,6 +114,24 @@ function PassiveSpecClass:Init(treeVersion, convert)
 	self.nodeNotes = { }
 end
 
+-- PoB 0.26.0 saved Path Seeker's choice as a variant effect. Its ID now identifies
+-- the option node, which must be allocated before disconnected passives are pruned.
+local function restoreLegacyChoice(parent, option, hashList)
+	if not parent or not parent.isMultipleChoice or not isValueInArray(hashList, parent.id) then
+		return false
+	end
+	if not option or not option.isMultipleChoiceOption or not isValueInArray(parent.linked, option) then
+		return false
+	end
+	for _, linked in ipairs(parent.linked) do
+		if linked.isMultipleChoiceOption and isValueInArray(hashList, linked.id) then
+			return true -- Prefer an explicitly allocated choice over a stale override.
+		end
+	end
+	t_insert(hashList, option.id)
+	return true
+end
+
 function PassiveSpecClass:Load(xml, dbFileName)
 	self.title = xml.attrib.title
 	local weaponSets = {}
@@ -227,9 +245,10 @@ function PassiveSpecClass:Load(xml, dbFileName)
 				for _, child in ipairs(node) do
 					if child.elem == "VariantOverride" then
 						local nodeId = tonumber(child.attrib.nodeId)
-						if self:SwitchVariantNode(nodeId, tonumber(child.attrib.effectId)) then
+						local effectId = tonumber(child.attrib.effectId)
+						if self:SwitchVariantNode(nodeId, effectId) then
 							variantOverrides[nodeId] = self.hashOverrides[nodeId]
-						else
+						elseif not restoreLegacyChoice(self.nodes[nodeId], self.nodes[effectId], hashList) then
 							ConPrintf("[PassiveSpecClass:Load] Invalid variant override for node " .. tostring(child.attrib.nodeId))
 						end
 					end

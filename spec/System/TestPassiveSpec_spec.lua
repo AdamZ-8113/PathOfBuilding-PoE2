@@ -784,6 +784,25 @@ Item Level: 80
 		assert.is_nil(spec.hashOverrides[nodeId])
 	end)
 
+	it("preserves Path Seeker branches saved as variant overrides in 0.26.0", function()
+		for _, choice in ipairs({
+			{ effectId = 57253, passiveId = 38646 }, -- Warrior
+			{ effectId = 12795, passiveId = 44871 }, -- Sorceress
+		}) do
+			local spec = new("PassiveSpec"):PassiveSpec(build, "1_0")
+			spec:Load({
+				attrib = { classInternalId = "2", ascendancyInternalId = "Ranger3", nodes = "1583,12183,16433,50459," .. choice.passiveId },
+				{ elem = "Overrides",
+					{ elem = "VariantOverride", attrib = { nodeId = "16433", effectId = tostring(choice.effectId) } },
+				},
+			}, "legacy-path-seeker.xml")
+
+			assert.is_true(spec.nodes[choice.effectId].alloc)
+			assert.is_true(spec.nodes[choice.passiveId].alloc)
+			assert.is_nil(spec.hashOverrides[16433])
+		end
+	end)
+
 	it("restores Path Seeker choices and removes passives that lose their starting point", function()
 		local spec = build.spec
 		spec:SelectClass(spec.tree.classNameMap.Ranger)
