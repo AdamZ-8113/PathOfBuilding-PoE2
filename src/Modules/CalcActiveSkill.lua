@@ -634,6 +634,11 @@ function calcs.buildActiveSkillModList(env, activeSkill)
 			end
 		end
 	end
+	if activeGrantedEffect.id == "PestilentVolleyPlayer" and skillFlags.gasCloudPoison then
+		-- Spreading copies an existing poison, so the dagger cannot supply a new poison base.
+		skillModList:NewMod("CannotPoison", "FLAG", true, activeGrantedEffect.modSource)
+		activeSkill.infoMessage = "Spreads the target's strongest Poison. Spread damage is not included."
+	end
 	-- Build skill mod flag set
 	local skillModFlags = 0
 	if skillFlags.hit then
