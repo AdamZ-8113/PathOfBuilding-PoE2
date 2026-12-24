@@ -2355,13 +2355,19 @@ function calcs.offence(env, actor, activeSkill)
 	if activeSkill.skillTypes[SkillType.DetonatesAfterTime] then
 		local base = activeSkill.skillModList:Sum("BASE", skillCfg, "DetonationTime")
 		local inc, more = calcLib.mods(skillModList, skillCfg, "DetonationTime")
-		output.DetonationTime = base * inc * more
+		local detonationRate = 1
+		if skillData.pustuleDamageForMaxGrowth and (skillData.pustuleDamagePerFasterDetonation or 0) > 0 then
+			local taken = skillData.pustuleDamageForMaxGrowth * skillModList:Sum("BASE", skillCfg, "Multiplier:PustuleGrowth") / 100
+			detonationRate = 1 + m_floor(taken / skillData.pustuleDamagePerFasterDetonation) / 100
+		end
+		output.DetonationTime = base * inc * more / detonationRate
 		if breakdown then
 			breakdown.DetonationTime = { }
 			breakdown.multiChain(breakdown.DetonationTime, {
 				base = { "%.2fs ^8(base)", base },
 				{ "%.2f ^8(increased/reduced detonation time)", inc },
 				{ "%.2f ^8(more/less detonation time)", more },
+				{ "%.4f ^8(at configured Pustule growth)", 1 / detonationRate },
 				total = s_format("= %.2fs", output.DetonationTime),
 			})
 		end

@@ -613,7 +613,8 @@ local configSettings = {
 	end },
 	{ label = "Pustules:", ifMult = "PustuleGrowth" },
 	{ var = "pustuleDamageTaken", type = "count", label = "Pustule Damage Taken %:", ifMult = "PustuleGrowth", tooltip = [[Enter the percentage of the Poison damage done to each pustule to scale the explosion bonuses.
-Maximum bonuses at 100%. Leave blank or enter 0 for no bonus.]], apply = function(val, modList)
+Maximum bonuses at 100%. Leave blank or enter 0 for no bonus.
+Detonation time assumes the configured growth for the entire timer.]], apply = function(val, modList)
 		modList:NewMod("Multiplier:PustuleGrowth", "BASE", m_min(m_max(val, 0), 100), "Config")
 	end },
 	{ label = "Toxic Rain:", ifSkill = "Toxic Rain", includeTransfigured = true },

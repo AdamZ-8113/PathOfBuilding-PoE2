@@ -3130,7 +3130,7 @@ Elemental Weakness 20/0  1]])
 			build.buildFlag = true
 			runCallback("OnFrame")
 			local output = build.calcsTab.mainOutput
-			return output.TotalDPS, output.AreaOfEffectRadius, output.PoisonDPS
+			return output.TotalDPS, output.AreaOfEffectRadius, output.PoisonDPS, output.DetonationTime
 		end
 
 		local impact, impactRadius = calculate(1, 0)
@@ -3138,9 +3138,12 @@ Elemental Weakness 20/0  1]])
 		assert.are.equal(impact, chargedImpact)
 		assert.are.equal(impactRadius, chargedRadius)
 
-		local base, radius, poison = calculate(2, nil)
-		local half, halfRadius, halfPoison = calculate(2, 50)
-		local full, fullRadius, fullPoison = calculate(2, 100)
+		local base, radius, poison, baseTime = calculate(2, nil)
+		local half, halfRadius, halfPoison, halfTime = calculate(2, 50)
+		local full, fullRadius, fullPoison, fullTime = calculate(2, 100)
+		assert.are.equal(15, baseTime)
+		assert.are.near(baseTime / 3.94, halfTime, 0.001)
+		assert.are.near(baseTime / 6.88, fullTime, 0.001)
 		assert.is_true(base > 0 and base < half and half < full)
 		assert.is_true(radius < halfRadius and halfRadius < fullRadius)
 		assert.are.near((poison + fullPoison) / 2, halfPoison, 0.001)

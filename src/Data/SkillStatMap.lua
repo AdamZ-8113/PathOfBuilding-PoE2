@@ -966,6 +966,13 @@ return function(mod, flag, skill)
 ["base_bleed_duration_+%"] = {
 	mod("EnemyBleedDuration", "INC", nil),
 },
+["toxic_pustule_poison_damage_taken_for_max_damage_and_area_bonus"] = {
+	skill("pustuleDamageForMaxGrowth", nil),
+},
+["toxic_pustule_duration_expires_1%_faster_per_x_poison_millidamage_taken"] = {
+	skill("pustuleDamagePerFasterDetonation", nil),
+	div = 1000,
+},
 ["toxic_pustule_max_burst_damage_+%_final_from_stored_poison"] = {
 	mod("Damage", "MORE", nil, 0, 0, { type = "Multiplier", var = "PustuleGrowth" }),
 	div = 100,
