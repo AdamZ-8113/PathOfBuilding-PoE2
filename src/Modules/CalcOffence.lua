@@ -5839,7 +5839,9 @@ function calcs.offence(env, actor, activeSkill)
 					s_format(""),
 					s_format("Average Roll:"),
 				}
-				if ailmentStacks >= maxStacks then
+				if necrotic then
+					t_insert(globalBreakdown[ailment .. "RollAverage"], "50% (all Necrotic Poisons can apply)")
+				elseif ailmentStacks >= maxStacks then
 					t_insert(globalBreakdown[ailment .. "RollAverage"], s_format("%.2f - (%.2f - 1)/2", ailmentStacks, maxStacks))
 					t_insert(globalBreakdown[ailment .. "RollAverage"], s_format("/ (%.2f + 1)", ailmentStacks))
 					t_insert(globalBreakdown[ailment .. "RollAverage"], s_format("= %.2f%%", ailmentRollAverage))
