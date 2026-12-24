@@ -5743,7 +5743,7 @@ function calcs.offence(env, actor, activeSkill)
 			-- We will be using a weighted average calculation
 			local maxStacks = 1
 			local gasCloud = ailment == "Poison" and skillFlags.gasCloudPoison
-			local necrotic = ailment == "Poison" and skillFlags.necroticPoison
+			local necrotic = ailment == "Poison" and (skillFlags.necroticPoison or skillModList:Flag(cfg, "NecroticPoison"))
 			if gasCloud then
 				globalOutput.GasCloudPoison = true
 			elseif necrotic then
@@ -6486,6 +6486,9 @@ function calcs.offence(env, actor, activeSkill)
 
 	-- Combine secondary effect stats
 	if isAttack then
+		if output.NecroticPoison then
+			skillFlags.necroticPoison = true
+		end
 		-- Uncapped poisons from either hand contribute without competing for stacks.
 		local poisonMode = output.NecroticPoison and "DPS" or "CHANCE_AILMENT"
 		combineStat("PoisonDPSUnmitigated", poisonMode, "PoisonStacks")

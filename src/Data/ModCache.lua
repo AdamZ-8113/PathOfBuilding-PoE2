@@ -10962,8 +10962,7 @@ c["Place up to your Totem Limit when placing a Ballista Totem Ancestral Bond"]={
 c["Plants have a 12% chance to immediately Overgrow"]={nil,"Plants have a 12% chance to immediately Overgrow "}
 c["Plants have a 20% chance to immediately Overgrow"]={nil,"Plants have a 20% chance to immediately Overgrow "}
 c["Poison Cursed Enemies on hit"]={{[1]={[1]={actor="enemy",type="ActorCondition",var="Cursed"},flags=0,keywordFlags=0,name="PoisonChance",type="BASE",value=100}},nil}
-c["Poison inflicted with this weapon is Necrotic"]={nil,"Poison inflicted with this weapon is Necrotic "}
-c["Poison inflicted with this weapon is Necrotic Always Poison on Hit with this weapon"]={nil,"Poison inflicted with this weapon is Necrotic Always Poison on Hit with this weapon "}
+c["Poison inflicted with this weapon is Necrotic"]={{[1]={[1]={type="Condition",var="{Hand}Attack"},[2]={neg=true,skillType=166,type="SkillType"},flags=8192,keywordFlags=0,name="NecroticPoison",type="FLAG",value=true}},nil}
 c["Poison you inflict is Reflected to you"]={nil,"Poison you inflict is Reflected to you "}
 c["Poison you inflict with Travel Skills is Reflected to you if you have fewer than 5 Poisons on you"]={nil,"Poison you inflict with Travel Skills is Reflected to you if you have fewer than 5 Poisons on you "}
 c["Poisonous Hit"]={{[1]={[1]={type="Condition",var="{Hand}Attack"},flags=0,keywordFlags=0,name="PoisonChance",type="BASE",value=100}},nil}
