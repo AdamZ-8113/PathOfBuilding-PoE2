@@ -125,6 +125,25 @@ describe("TestAilments", function()
 		end
 	end)
 
+	it("includes Necrotic Poison from both daggers in Viper's Bite and Full DPS", function()
+		for _, weapon in ipairs({ "Simple Dagger", "Simple Dagger\nAdds 100 to 100 Physical Damage" }) do
+			build.itemsTab:CreateDisplayItemFromRaw("New Item\n" .. weapon)
+			build.itemsTab:AddDisplayItem()
+		end
+		build.skillsTab:PasteSocketGroup("Viper's Bite 20/0  1")
+		local group = build.skillsTab.socketGroupList[1]
+		group.gemList[1].statSet = { VipersBitePlayer = 2 }
+		group.includeInFullDPS = true
+		runCallback("OnFrame")
+		local output = build.calcsTab.mainOutput
+		assert.is_true(output.OffHand.PoisonDPS > output.MainHand.PoisonDPS)
+		-- Each hand's DPS already includes the two-hit multiplier.
+		local poison = (output.MainHand.PoisonDPS + output.OffHand.PoisonDPS) / 2
+		assert.are.near(poison, output.PoisonDPS, 0.001)
+		assert.are.near(poison, output.PoisonDPSUnmitigated, 0.001)
+		assert.are.near(output.TotalDPS + poison, output.FullDPS, 0.001)
+	end)
+
 	it("adds uncapped Necrotic Poison from each skill instance", function()
 		build.skillsTab:PasteSocketGroup("skillId:AcidicConcoctionPlayer Acidic Concoction 20/0  1")
 		local group = build.skillsTab.socketGroupList[1]

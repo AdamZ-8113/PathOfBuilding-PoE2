@@ -6486,10 +6486,12 @@ function calcs.offence(env, actor, activeSkill)
 
 	-- Combine secondary effect stats
 	if isAttack then
-		combineStat("PoisonDPSUnmitigated", "CHANCE_AILMENT", "PoisonStacks")
+		-- Uncapped poisons from either hand contribute without competing for stacks.
+		local poisonMode = output.NecroticPoison and "DPS" or "CHANCE_AILMENT"
+		combineStat("PoisonDPSUnmitigated", poisonMode, "PoisonStacks")
 		for _, ailment in ipairs({"Bleed", "Poison", "Ignite"}) do
 			combineStat(ailment.."Chance", "AVERAGE")
-			combineStat(ailment.."DPS", "CHANCE_AILMENT", ailment.."Stacks")
+			combineStat(ailment.."DPS", ailment == "Poison" and poisonMode or "CHANCE_AILMENT", ailment.."Stacks")
 			if skillFlags[ailment:lower() .. "CanStack"] then
 				combineStat(ailment.."Damage", "CHANCE", ailment.."Chance")
 				combineStat("Total"..ailment.."DPS", "DPS")
