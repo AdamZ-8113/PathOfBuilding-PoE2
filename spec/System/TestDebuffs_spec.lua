@@ -99,18 +99,28 @@ describe("TestAilments", function()
 		assert.is_true(hit.IgniteDPS > 0 and hit.BleedDPS > 0 and hit.PoisonDPS > 0)
 	end)
 
-	it("only ignites with Explosive Spear's frenzy-charged fake hit", function()
+	it("hits and ignites with Explosive Spear's frenzy-charged explosion", function()
 		build.itemsTab:CreateDisplayItemFromRaw("New Item\nHardwood Spear")
 		build.itemsTab:AddDisplayItem()
 		build.skillsTab:PasteSocketGroup("Explosive Spear 20/0  1")
 		build.skillsTab.socketGroupList[1].gemList[1].statSet = { ExplosiveSpearPlayer = 3 }
-		build.configTab.input.customMods = "Adds 100 to 200 Chaos Damage to Attacks\n100% chance to Poison on Hit"
-		build.configTab:BuildModList()
-		runCallback("OnFrame")
-		local output = build.calcsTab.mainOutput
-		assert.is_true(output.IgniteDPS > 0)
-		assert.are.equal(0, output.TotalDPS)
-		assert.are.equal(0, output.PoisonDPS or 0)
+		local function calculate(mods)
+			build.configTab.input.customMods = "Adds 100 to 200 Chaos Damage to Attacks\n100% chance to Poison on Hit\n" .. mods
+			build.configTab:BuildModList()
+			build.buildFlag = true
+			runCallback("OnFrame")
+			return build.calcsTab.mainOutput
+		end
+
+		-- Accuracy affects the explosion and its poison, but not the Ignited Ground.
+		for _, mods in ipairs({ "", "Your Critical Hit Chance is Lucky", "Bifurcates Critical Hits", "Inevitable Critical Hits", "Bifurcates Critical Hits\nInevitable Critical Hits" }) do
+			local base = calculate(mods)
+			local accurate = calculate(mods .. "\n+100000 to Accuracy Rating")
+			assert.is_true(base.TotalDPS > 0 and accurate.TotalDPS > base.TotalDPS)
+			assert.is_true(base.PoisonDPS > 0 and accurate.PoisonDPS > base.PoisonDPS)
+			assert.is_true(base.IgniteDPS > 0)
+			assert.are.near(base.IgniteDPS, accurate.IgniteDPS, 0.0001)
+		end
 	end)
 
 	it("Viper Strike gains an extra poison stack only while dual wielding", function()

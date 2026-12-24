@@ -37,7 +37,7 @@ Sets the base flags of the current `#set` stat set. They are exported as `baseFl
 * `#flags auto` uses the flags that `inferBaseFlags` in `skills.lua` infers from the stat set's stats and the skill's SkillTypes. This is the default for new skills.
 * Each inferred flag is exported with a comment naming the rules that set it, for example `area = true, -- is_area_damage stat`. A flag without a comment comes from a manual token. A manual token that changes an inferred value drops the comment.
 * `#flags auto duration -melee` starts from the inferred flags, then adds `duration` and removes `melee`. `auto` is applied first wherever it appears. Only add exceptions you have checked against the game or the calculated numbers.
-* `-flag` only removes the exported flag. `flag=false` exports `false`, which stops the runtime from deriving it. Only `hit` currently uses this.
+* `-flag` only removes the exported flag. `flag=false` exports `false`, which stops the runtime from deriving it. Use `hit=false` to suppress an inferred hit and `fakeHit=false` for a part that both hits and applies a simulated ailment, such as Explosive Spear's Frenzy-Charged explosion.
 * `#flags spell area` without `auto` is a fully manual list.
 * No `#flags` directive means zero base flags.
 

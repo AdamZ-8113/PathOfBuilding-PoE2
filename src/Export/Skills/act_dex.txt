@@ -215,7 +215,7 @@ statMap = {
 #flags auto
 #mods
 #set ExplosiveSpearInfusedExplodePlayer
-#flags auto
+#flags auto fakeHit=false
 #mods
 #skillEnd
 

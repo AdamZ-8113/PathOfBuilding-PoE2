@@ -2451,6 +2451,7 @@ skills["ExplosiveSpearPlayer"] = {
 				area = true, -- is_area_damage stat
 				attack = true, -- Attack type without Spell or NonWeaponAttack
 				duration = true, -- duration stat with Duration type
+				fakeHit = false,
 				projectile = true, -- base_is_projectile stat on a hit/projectile skill
 			},
 			constantStats = {

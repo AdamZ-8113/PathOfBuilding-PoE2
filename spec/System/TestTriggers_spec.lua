@@ -582,6 +582,19 @@ describe("TestTriggers", function()
 			assertNear(energy * hitRate * sourceOutput.IgniteChancePerHit / 100, build.calcsTab.mainOutput.EnergyPerSecond)
 		end)
 
+		it("gains Energy from Ignited Ground independently of the explosion's accuracy", function()
+			build.itemsTab:CreateDisplayItemFromRaw("New Item\nHardwood Spear")
+			build.itemsTab:AddDisplayItem()
+			build.skillsTab:PasteSocketGroup("Explosive Spear 20/0  1")
+			build.skillsTab.socketGroupList[1].gemList[1].statSet = { ExplosiveSpearPlayer = 3 }
+			build.skillsTab:PasteSocketGroup("Cast on Elemental Ailment 20/0  1\nComet 20/0  1")
+			selectSkill(2, 2)
+			local energy = build.calcsTab.mainOutput.EnergyPerSecond
+			assert.is_true(energy > 0)
+			setConfig("customMods", "+100000 to Accuracy Rating")
+			assertNear(energy, build.calcsTab.mainOutput.EnergyPerSecond)
+		end)
+
 		it("caps base Ignite Energy at Monster Power", function()
 			build.configTab.input.customMods = "100000% more Damage"
 			setupCastOnElementalAilment("Fireball")

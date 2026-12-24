@@ -222,15 +222,14 @@ end
 local function calcAilmentEnergy(env, cachedData, metaData, config, maxAward)
 	-- TODO: fake hit Ignites only apply once Flammability reaches 50%: https://www.poe2wiki.net/wiki/Fake_hit
 	local output = cachedData.Env.player.output
-	local hitRate = (cachedData.HitSpeed or cachedData.Speed or 0) * (output.DpsMultiplier or 1) * (output.HitChance or 100) / 100
-	if hitRate <= 0 then
-		return
-	end
+	local rateBeforeAccuracy = (cachedData.HitSpeed or cachedData.Speed or 0) * (output.DpsMultiplier or 1)
+	local hitRate = rateBeforeAccuracy * (output.HitChance or 100) / 100
 	local power = getMonsterPower(env)
 	local shockRate = hitRate * (output.ShockChance or 0) / 100
-	local igniteRate = hitRate * (output.IgniteChancePerHit or 0) / 100
+	local igniteSourceRate = cachedData.Env.player.mainSkill.fakeHitAilment == "Ignite" and rateBeforeAccuracy or hitRate
+	local igniteRate = igniteSourceRate * (output.IgniteChancePerHit or 0) / 100
 	local freezeRate, frozenTime = 0, 0
-	if (output.FreezeBuildupAvg or 0) > 0 then
+	if hitRate > 0 and (output.FreezeBuildupAvg or 0) > 0 then
 		frozenTime = data.gameConstants.FreezeDuration * (output.FreezeDurationMod or 1)
 		freezeRate = calcFreezeRate(hitRate, output.FreezeBuildupAvg, frozenTime)
 	end

@@ -618,7 +618,8 @@ function calcs.buildActiveSkillModList(env, activeSkill)
 				skillFlags[map.skillFlag] = true
 			end
 			if map.fakeHitAilment then
-				skillFlags.fakeHit = true
+				-- A part with an explicit fakeHit=false also deals a real hit.
+				skillFlags.fakeHit = skillFlags.fakeHit ~= false
 				activeSkill.fakeHitAilment = map.fakeHitAilment
 			end
 		end
