@@ -71,23 +71,87 @@ local globalOutput = nil
 ---@type Breakdown?
 local globalBreakdown = nil
 
+-- Keep the exact Sum argument lists (including holes) and index their names for absence checks.
+local skillConversionNames, globalConversionNames = { }, { }
+local skillGainNames, globalGainNames = { }, { }
+local damageQueries = { }
+local function damageQuery(names, ...)
+	local query = { ... }
+	for _, name in pairs(query) do
+		names[name] = true
+	end
+	return query
+end
+
+for _, fromType in ipairs(dmgTypeList) do
+	local row = { }
+	damageQueries[fromType] = row
+	for _, toType in ipairs(dmgTypeList) do
+		row[toType] = {
+			skillConversion = damageQuery(skillConversionNames,
+				"SkillDamageConvertTo"..toType,
+				"Skill"..fromType.."DamageConvertTo"..toType),
+			globalConversion = damageQuery(globalConversionNames,
+				"DamageConvertTo"..toType,
+				fromType.."DamageConvertTo"..toType,
+				isElemental[fromType] and "ElementalDamageConvertTo"..toType or nil,
+				fromType ~= "Chaos" and "NonChaosDamageConvertTo"..toType or nil),
+			globalGain = damageQuery(globalGainNames,
+				"DamageAs"..toType,
+				"DamageGainAs"..toType,
+				fromType.."DamageAs"..toType,
+				fromType.."DamageGainAs"..toType,
+				isElemental[fromType] and "ElementalDamageAs"..toType or nil,
+				isElemental[fromType] and "ElementalDamageGainAs"..toType or nil,
+				fromType ~= "Chaos" and "NonChaosDamageAs"..toType or nil,
+				fromType ~= "Chaos" and "NonChaosDamageGainAs"..toType or nil),
+			skillGain = damageQuery(skillGainNames,
+				"SkillDamageGainAs"..toType,
+				"Skill"..fromType.."DamageGainAs"..toType,
+				isElemental[fromType] and "SkillElementalDamageGainAs"..toType or nil,
+				fromType ~= "Chaos" and "SkillNonChaosDamageGainAs"..toType or nil),
+		}
+	end
+end
+
+-- Check the live chain at each phase. A matching name still needs the usual flags, tags and limits.
+local function hasDamageMods(store, names)
+	while store do
+		if store._className == "ModList" then
+			for i = 1, #store do
+				local name = store[i].name
+				if not name or names[name] then
+					return true
+				end
+			end
+		elseif store._className == "ModDB" then
+			for name in pairs(names) do
+				if store.mods[name] then
+					return true
+				end
+			end
+		else
+			return true
+		end
+		store = store.parent
+	end
+	return false
+end
+
 local function processDamageConversion(skillModList, skillCfg, fromType, skill)
 	local total = 0
 	local totalConv = wipeTable(tempTable1)
 
 	-- Calculate conversion for this damage type
 	for _, toType in ipairs(dmgTypeList) do
+		local query = damageQueries[fromType][toType]
 		local conv
 		if skill then
-			conv = m_max(skillModList:Sum("BASE", skillCfg,
-				"SkillDamageConvertTo"..toType,
-				"Skill"..fromType.."DamageConvertTo"..toType), 0)
+			local names = query.skillConversion
+			conv = m_max(skillModList:Sum("BASE", skillCfg, names[1], names[2]), 0)
 		else
-			conv = m_max(skillModList:Sum("BASE", skillCfg,
-				"DamageConvertTo"..toType,
-				fromType.."DamageConvertTo"..toType,
-				isElemental[fromType] and "ElementalDamageConvertTo"..toType or nil,
-				fromType ~= "Chaos" and "NonChaosDamageConvertTo"..toType or nil), 0)
+			local names = query.globalConversion
+			conv = m_max(skillModList:Sum("BASE", skillCfg, names[1], names[2], names[3], names[4]), 0)
 		end
 
 		totalConv[toType] = conv / 100
@@ -2672,23 +2736,27 @@ function calcs.offence(env, actor, activeSkill)
 		for _, otherType in ipairs(dmgTypeList) do
 			activeSkill.conversionTable[type][otherType] = 0
 		end
+		activeSkill.conversionTable[type].mult = 1
 	end
 
 	-- First step: Process skill conversion
-	for _, damageType in ipairs(dmgTypeList) do
-		local skillConv, skillTotal = processDamageConversion(skillModList, skillCfg, damageType, true)
-		for toType, amount in pairs(skillConv) do
-			activeSkill.conversionTable[damageType][toType] = amount
+	if hasDamageMods(skillModList, skillConversionNames) then
+		for _, damageType in ipairs(dmgTypeList) do
+			local skillConv, skillTotal = processDamageConversion(skillModList, skillCfg, damageType, true)
+			for toType, amount in pairs(skillConv) do
+				activeSkill.conversionTable[damageType][toType] = amount
+			end
+			activeSkill.conversionTable[damageType].mult = 1 - m_min(skillTotal / 100, 1)
 		end
-		activeSkill.conversionTable[damageType].mult = 1 - m_min(skillTotal / 100, 1)
 	end
 
 	-- Second step: Process global conversion and gains
+	local hasGlobalConversion = hasDamageMods(skillModList, globalConversionNames)
 	for _, damageType in ipairs(dmgTypeList) do
 		local tempConversions = {}
 
 		-- Handle global conversion of unconverted damage first
-		if activeSkill.conversionTable[damageType].mult > 0 then
+		if hasGlobalConversion and activeSkill.conversionTable[damageType].mult > 0 then
 			local globalConv, globalTotal = processDamageConversion(skillModList, skillCfg, damageType)
 			if globalTotal > 0 then
 				local unconvertedMult = activeSkill.conversionTable[damageType].mult
@@ -2704,7 +2772,7 @@ function calcs.offence(env, actor, activeSkill)
 
 		-- Process global conversion on skill-converted damage
 		for toType, amount in pairs(activeSkill.conversionTable[damageType]) do
-			if amount > 0 and toType ~= "mult" then
+			if hasGlobalConversion and amount > 0 and toType ~= "mult" then
 				local globalConv, globalTotal = processDamageConversion(skillModList, skillCfg, toType)
 				if globalTotal > 0 then
 					tempConversions[toType] = {
@@ -4396,23 +4464,21 @@ function calcs.offence(env, actor, activeSkill)
 		--Calculate reservation DPS
 		globalOutput.ReservationDpsMultiplier = 100 / (100 - enemyDB:Sum("BASE", nil, "LifeReservationPercent"))
 
+		local hasGlobalGain = hasDamageMods(skillModList, globalGainNames)
+		local hasSkillGain = hasDamageMods(skillModList, skillGainNames)
 		for _, damageType in ipairs(dmgTypeList) do
 			activeSkill.gainTable[damageType] = {}
 			for _, toType in ipairs(dmgTypeList) do
-				local globalGain = m_max(skillModList:Sum("BASE", skillCfg,
-					"DamageAs"..toType,
-					"DamageGainAs"..toType,
-					damageType.."DamageAs"..toType,
-					damageType.."DamageGainAs"..toType,
-					isElemental[damageType] and "ElementalDamageAs"..toType or nil,
-					isElemental[damageType] and "ElementalDamageGainAs"..toType or nil,
-					damageType ~= "Chaos" and "NonChaosDamageAs"..toType or nil,
-					damageType ~= "Chaos" and "NonChaosDamageGainAs"..toType or nil), 0)
-				local skillGain = m_max(skillModList:Sum("BASE", skillCfg,
-					"SkillDamageGainAs"..toType,
-					"Skill"..damageType.."DamageGainAs"..toType,
-					isElemental[damageType] and "SkillElementalDamageGainAs"..toType or nil,
-					damageType ~= "Chaos" and "SkillNonChaosDamageGainAs"..toType or nil), 0)
+				local query = damageQueries[damageType][toType]
+				local globalGain, skillGain = 0, 0
+				if hasGlobalGain then
+					local names = query.globalGain
+					globalGain = m_max(skillModList:Sum("BASE", skillCfg, names[1], names[2], names[3], names[4], names[5], names[6], names[7], names[8]), 0)
+				end
+				if hasSkillGain then
+					local names = query.skillGain
+					skillGain = m_max(skillModList:Sum("BASE", skillCfg, names[1], names[2], names[3], names[4]), 0)
+				end
 				if skillModList:Flag(skillCfg, "DamageGainIsOnlyCold") and toType ~= "Cold" then
 					activeSkill.gainTable[damageType]["Cold"] = (activeSkill.gainTable[damageType]["Cold"] or 0) + (globalGain + skillGain) / 100
 				else
