@@ -1076,25 +1076,42 @@ local elementalExpressionAttributes = {
 	["Arcing Bolt"] = "Dex",
 }
 
--- Assume full releases against a single target sustained by one skill at a time.
+-- Use Full DPS selections for simultaneous poisons on one target, otherwise assume one sustained source.
 local function plagueBearer(env, actor)
 	local nova, output = actor.mainSkill, actor.output
 	local capacity = actor.modDB:Sum("BASE", nil, "PlagueBearerMaxDamage")
 	local percent = actor.modDB:Sum("BASE", nil, "PlagueBearerStorageRate")
 	local bestDPS, source = 0, nil
+	local regular, gas, necrotic = 0, 0, 0
 	if capacity > 0 and percent > 0 then
 		for _, skill in ipairs(env.player.activeSkillList) do
 			if skill.activeEffect.grantedEffect.id ~= "PlagueBearerNovaPlayer" and isHitSource(env, skill, nil, true) then
 				local cached = getSourceData(env, skill)
-				local dps = cached and cached.Env.player.output.PoisonDPSUnmitigated or 0
+				local out = cached and cached.Env.player.output
+				local dps = out and out.PoisonDPSUnmitigated or 0
 				if dps > bestDPS then
 					bestDPS, source = dps, skill
+				end
+				if dps > 0 and skill.socketGroup and skill.socketGroup.includeInFullDPS then
+					-- Match Full DPS stacking rules, using damage before enemy mitigation.
+					local count, enabled = calcs.getActiveSkillCount(skill)
+					if enabled and count > 0 then
+						if out.GasCloudPoison then
+							gas = m_max(gas, dps)
+						elseif out.NecroticPoison then
+							necrotic = necrotic + dps * count
+						else
+							regular = m_max(regular, dps)
+						end
+					end
 				end
 			end
 		end
 	end
+	local selectedDPS = regular + gas + necrotic
+	local poisonDPS = selectedDPS > 0 and selectedDPS or bestDPS
 	output.PlagueBearerStored = source and capacity or 0
-	output.PlagueBearerStorage = bestDPS * percent / 100
+	output.PlagueBearerStorage = poisonDPS * percent / 100
 	nova.skillData.unscalableDamage = true
 	nova.skillData.PhysicalMin = output.PlagueBearerStored
 	nova.skillData.PhysicalMax = output.PlagueBearerStored
@@ -1102,14 +1119,14 @@ local function plagueBearer(env, actor)
 		nova.infoMessage = "No active poison source for Plague Bearer"
 		return
 	end
-	local name = calcs.getActiveSkillDisplayName(source)
+	local name = selectedDPS > 0 and "Full DPS poisons" or calcs.getActiveSkillDisplayName(source)
 	nova.infoMessage = "Plague Bearer source: " .. name
 	output.PlagueBearerChargeTime = capacity / output.PlagueBearerStorage
 	nova.skillModList:NewMod("AreaOfEffect", "MORE", nova.skillData.areaPerStoredPercent * 100, nova.activeEffect.grantedEffect.modSource)
 	if actor.breakdown then
 		actor.breakdown.PlagueBearerStorage = {
-			"Strongest poison source on one target: " .. name,
-			s_format("%.2f ^8(poison DPS before mitigation)", bestDPS),
+			"Poison source on one target: " .. name,
+			s_format("%.2f ^8(poison DPS before mitigation)", poisonDPS),
 			s_format("x %g%% ^8(stored per second)", percent),
 			s_format("= %.2f", output.PlagueBearerStorage),
 		}

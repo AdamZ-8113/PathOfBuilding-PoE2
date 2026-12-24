@@ -51,7 +51,7 @@ describe("TestTriggers", function()
 		-- newBuild() takes care of resetting everything in setup()
 	end)
 
-	it("charges Plague Bearer from only the strongest poison source and releases a fixed physical hit", function()
+	it("charges Plague Bearer from compatible Full DPS poisons and releases a fixed physical hit", function()
 		build.itemsTab:CreateDisplayItemFromRaw("New Item\nWarmonger Bow")
 		build.itemsTab:AddDisplayItem()
 		build.skillsTab:PasteSocketGroup("Plague Bearer 20/20  1")
@@ -75,10 +75,20 @@ describe("TestTriggers", function()
 		local gas = addCloud("Gas Arrow", "GasArrowPlayer")
 		local regular = addCloud("Poisonburst Arrow", "PoisonBurstArrowPlayer")
 		assert.is_true(gas > 0 and regular > 0)
+		local groups = build.skillsTab.socketGroupList
+		local gasGroup, regularGroup = groups[#groups - 1], groups[#groups]
+		gasGroup.includeInFullDPS, regularGroup.includeInFullDPS = false, false
+		selectSkill(1, 2)
+		assertNear(math.max(gas, regular) * 0.08, build.calcsTab.mainOutput.PlagueBearerStorage)
+		regularGroup.includeInFullDPS = true
+		selectSkill(1, 2)
+		assertNear(regular * 0.08, build.calcsTab.mainOutput.PlagueBearerStorage)
+		gasGroup.includeInFullDPS = true
+		addCloud("Gas Arrow", "GasArrowPlayer")
 		selectSkill(1, 2)
 		local output = build.calcsTab.mainOutput
 		local capacity = build.calcsTab.mainEnv.modDB:Sum("BASE", nil, "PlagueBearerMaxDamage")
-		assertNear(math.max(gas, regular) * 0.08, output.PlagueBearerStorage)
+		assertNear((gas + regular) * 0.08, output.PlagueBearerStorage)
 		assertNear(output.PlagueBearerStorage / capacity, output.Speed)
 		assertNear(capacity, output.PhysicalStoredHitMin)
 		assert.is_true(output.NecroticPoison and output.PoisonDPS > 0)
