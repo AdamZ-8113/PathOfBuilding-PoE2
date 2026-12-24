@@ -617,7 +617,8 @@ function calcs.buildActiveSkillModList(env, activeSkill)
 			if map.skillFlag then
 				skillFlags[map.skillFlag] = true
 			end
-			if map.fakeHitAilment then
+			-- Explosive Spear uses the simulated ignite for its ground effect alongside a real explosion.
+			if map.fakeHitAilment and not (activeGrantedEffect.id == "ExplosiveSpearPlayer" and stat == "display_fake_attack_hit_ignite") then
 				skillFlags.fakeHit = true
 				activeSkill.fakeHitAilment = map.fakeHitAilment
 			end
