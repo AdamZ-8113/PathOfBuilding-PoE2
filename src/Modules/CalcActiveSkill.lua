@@ -17,6 +17,13 @@ local bor = OR64 -- bit.bor
 local band = AND64 -- bit.band
 local bnot = NOT64 -- bit.bnot
 
+-- The digits identify which strikes in the selected part use both weapons.
+local dualWieldDoubleHitFraction = {
+	[1] = 1 / 2, -- Haemorrhage, first of two strikes
+	[13] = 2 / 3, -- Shadow Assault
+	[23] = 2 / 3, -- Perforate
+}
+
 -- Merge level modifier with given mod list
 local mergeLevelCache = { }
 local function mergeLevelMod(modList, mod, value)
@@ -607,6 +614,9 @@ function calcs.buildActiveSkillModList(env, activeSkill)
 		end
 		if skillFlags.attack then
 			skillFlags.bothWeaponAttack = skillFlags.weapon1Attack and skillFlags.weapon2Attack
+			if skillFlags.bothWeaponAttack then
+				activeSkill.skillData.doubleHitFraction = dualWieldDoubleHitFraction[skillStats.display_attack_X_hits_with_both_weapons_while_dual_wielding]
+			end
 		end
 	end
 

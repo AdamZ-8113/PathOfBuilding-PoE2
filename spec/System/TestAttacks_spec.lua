@@ -20,6 +20,27 @@ describe("TestAttacks", function()
 		-- newBuild() takes care of resetting everything in setup()
 	end)
 
+	it("counts only the strikes that hit with both weapons in a sequence", function()
+		for _, case in ipairs({
+			{ "Perforate", "Broadsword", 5 / 3 },
+			{ "Shadow Assault", "Crescent Dagger", 5 / 3 },
+			{ "Haemorrhage", "Broadsword", 3 / 2 },
+		}) do
+			newBuild()
+			local skill, weapon, hits = unpack(case)
+			build.skillsTab:PasteSocketGroup(skill .. " 20/0  1")
+			for hand = 1, 2 do
+				build.itemsTab:CreateDisplayItemFromRaw("New Item\n" .. weapon)
+				build.itemsTab:AddDisplayItem()
+				runCallback("OnFrame")
+				local output = build.calcsTab.mainOutput
+				local expected = hand == 2 and hits or 1
+				assert.are.near(expected, output.AverageBurstHits, 0.0001)
+				assert.are.near(expected, output.DpsMultiplier, 0.0001)
+			end
+		end
+	end)
+
 	it("uses both swords for Eviscerate's average burst damage", function()
 		for _, base in ipairs({ "Kopis", "Shortsword" }) do
 			build.itemsTab:CreateDisplayItemFromRaw("New Item\n" .. base)
