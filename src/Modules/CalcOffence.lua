@@ -679,40 +679,6 @@ local function calcPooledDualWieldLeech(mhOutput, ohOutput, res, mhInstances, oh
 	return pooledAmount
 end
 
--- Apply crit rolls after any accuracy check. A simulated ailment can skip that check
--- while sharing the attack's base crit chance and roll modifiers.
-local function critRolls(chance, lucky, bifurcate, inevitable)
-	if lucky then
-		chance = (1 - (1 - chance / 100) ^ 2) * 100
-	end
-	local preBifurcate = chance
-	if bifurcate then
-		chance = (1 - (1 - chance / 100) ^ 2) * 100
-	end
-	if not inevitable or chance == 0 then
-		return preBifurcate, chance
-	end
-	-- Lucky crits use their effective crit chance without an extra roll-down penalty.
-	-- Bifurcated crits roll twice per roll-down; only both rolls failing advances the penalty.
-	local critChance = chance / 100
-	local nonCritChance = 1 - critChance
-
-	-- Each re-roll stacks the less Critical Damage Bonus additively, until no bonus is left
-	local critBonusMultiplier = 0
-	for rerolls = 0, 99 do
-		local bonus = 1 + data.inevitableCritDamageBonusPerReroll / 100 * rerolls
-		if bonus <= 0 then
-			break
-		end
-		critBonusMultiplier = critBonusMultiplier + bonus * m_pow(nonCritChance, rerolls) * critChance
-	end
-	if bifurcate then
-		-- The terminating stage can crit twice.
-		critBonusMultiplier = critBonusMultiplier * 2 * preBifurcate / chance
-	end
-	return preBifurcate, chance, round((critBonusMultiplier - 1) * 100, 0)
-end
-
 -- Performs all offensive calculations
 ---@param env Env
 ---@param actor Actor
@@ -4198,30 +4164,43 @@ function calcs.offence(env, actor, activeSkill)
 					output.CritChance = output.CritChance * output.AccuracyHitChance / 100
 				end
 				local preLuckyCritChance = output.CritChance
-				local lucky = env.mode_effective and skillModList:Flag(cfg, "CritChanceLucky")
-				local bifurcate = env.mode_effective and skillModList:Flag(cfg, "BifurcateCrit")
-				local inevitable = env.mode_effective and skillModList:Flag(cfg, "InevitableCriticalHits")
-				local preBifurcateCritChance, preInevitableCritChance, lessCritBonus = critRolls(output.CritChance, lucky, bifurcate, inevitable)
-				output.PreBifurcateCritChance = preBifurcateCritChance
-				output.CritChance = preInevitableCritChance
-				if skillFlags.fakeHit == false and activeSkill.fakeHitAilment and preHitCheckCritChance ~= preLuckyCritChance then
-					local first, chance, penalty = critRolls(preHitCheckCritChance, lucky, bifurcate, inevitable)
-					pass.fakeHitCritChance = penalty and 100 or chance
-					if penalty then
-						-- Round the combined modifiers as usual before applying the attack's own penalty.
-						skillModList:NewMod("CritMultiplier", "MORE", penalty, "Tree:55135")
-						pass.fakeHitCritMore = skillModList:More(cfg, "CritMultiplier")
-						t_remove(skillModList)
-					elseif bifurcate and chance > 0 then
-						pass.fakeHitBifurcate = 1 + first ^ 2 / (100 * chance)
-					end
+				if env.mode_effective and skillModList:Flag(cfg, "CritChanceLucky") then
+					output.CritChance = (1 - (1 - output.CritChance / 100) ^ 2) * 100
 				end
-				if lessCritBonus then
+				output.PreBifurcateCritChance = output.CritChance
+				local preBifurcateCritChance = output.CritChance
+				if env.mode_effective and skillModList:Flag(cfg, "BifurcateCrit") then
+					output.CritChance = (1 - (1 - output.CritChance / 100) ^ 2) * 100
+				end
+				local preInevitableCritChance = output.CritChance
+				if env.mode_effective and skillModList:Flag(cfg, "InevitableCriticalHits") and output.CritChance > 0 then
 					inevitableCrits = true
-					if bifurcate then
+					-- Lucky crits use their effective crit chance without an extra roll-down penalty.
+					-- Bifurcated crits roll twice per roll-down; only both rolls failing advances the penalty.
+					local critChance = output.CritChance / 100
+					local nonCritChance = 1 - critChance
+
+					-- Each re-roll stacks the less Critical Damage Bonus additively, until no bonus is left
+					local critBonusMultiplier = 0
+					for rerolls = 0, 99 do
+						local bonus = 1 + data.inevitableCritDamageBonusPerReroll / 100 * rerolls
+						if bonus <= 0 then
+							break
+						end
+						critBonusMultiplier = critBonusMultiplier + bonus * m_pow(nonCritChance, rerolls) * critChance
+					end
+					if skillModList:Flag(cfg, "BifurcateCrit") then
+						-- The terminating stage can crit twice, so scale its one-or-more-crit bonus
+						-- by the expected number of crits on that stage.
+						critBonusMultiplier = critBonusMultiplier * 2 * output.PreBifurcateCritChance / output.CritChance
 						output.CritBifurcates = output.PreBifurcateCritChance ^ 2 / output.CritChance
 					end
+
+					-- This gets rounded when used in damage logic, so round it ahead of time to make the breakdown accurate (and less ugly)
+					local lessCritBonus = round((1 - critBonusMultiplier) * -100.0, 0)
 					skillModList:NewMod("CritMultiplier", "MORE", lessCritBonus, "Tree:55135")
+
+					-- For the sake of any logic that depends on it, every hit is considered a crit
 					output.CritChance = 100
 				end
 				if breakdown and output.CritChance ~= baseCrit then
@@ -4254,12 +4233,12 @@ function calcs.offence(env, actor, activeSkill)
 						t_insert(breakdown.CritChance, s_format("x %.2f ^8(chance to hit)", output.AccuracyHitChance / 100))
 						t_insert(breakdown.CritChance, s_format("= %.2f%%", preLuckyCritChance))
 					end
-					if lucky then
+					if env.mode_effective and skillModList:Flag(cfg, "CritChanceLucky") then
 						t_insert(breakdown.CritChance, "Crit Chance is Lucky:")
 						t_insert(breakdown.CritChance, s_format("1 - (1 - %.4f) x (1 - %.4f)", preLuckyCritChance / 100, preLuckyCritChance / 100))
 						t_insert(breakdown.CritChance, s_format("= %.2f%%", preBifurcateCritChance))
 					end
-					if bifurcate then
+					if env.mode_effective and skillModList:Flag(cfg, "BifurcateCrit") then
 						t_insert(breakdown.CritChance, "Critical Strike Bifurcates:")
 						t_insert(breakdown.CritChance, s_format("1 - (1 - %.4f) x (1 - %.4f)", preBifurcateCritChance / 100, preBifurcateCritChance / 100))
 						t_insert(breakdown.CritChance, s_format("= %.2f%%", preInevitableCritChance))
@@ -4275,11 +4254,14 @@ function calcs.offence(env, actor, activeSkill)
 			if skillModList:Flag(cfg, "NoCritMultiplier") then
 				output.CritMultiplier = 1
 			else
-				local baseBonus = skillModList:Sum("BASE", cfg, "CritMultiplier") / 100 * (1 + skillModList:Sum("INC", cfg, "CritMultiplier") / 100)
+				local extraDamage = skillModList:Sum("BASE", cfg, "CritMultiplier") / 100
+				local extraDamageInc = 1 + skillModList:Sum("INC", cfg, "CritMultiplier") / 100
+				local extraDamageMore = skillModList:More(cfg, "CritMultiplier")
+				extraDamage = extraDamage * extraDamageInc * extraDamageMore
 				local multiOverride = skillModList:Override(skillCfg, "CritMultiplier")
-				local extraDamage = multiOverride and multiOverride / 100 or baseBonus * skillModList:More(cfg, "CritMultiplier")
-				local fakeHitBonus = pass.fakeHitCritMore and not multiOverride and baseBonus * pass.fakeHitCritMore
-					or pass.fakeHitBifurcate and extraDamage * pass.fakeHitBifurcate
+				if multiOverride then
+					extraDamage = multiOverride / 100
+				end
 
 				output.PreEffectiveCritMultiplier = 1 + extraDamage
 				-- if crit bifurcates are enabled, roll for crit twice and add multiplier for each
@@ -4307,11 +4289,8 @@ function calcs.offence(env, actor, activeSkill)
 
 				if env.mode_effective then
 					local enemyInc = 1 + enemyDB:Sum("INC", nil, "SelfCritMultiplier") / 100
-					local enemyBase = enemyDB:Sum("BASE", nil, "SelfCritMultiplier") / 100
-					if fakeHitBonus then
-						pass.fakeHitCritMultiplier = 1 + m_max(0, round((fakeHitBonus + enemyBase) * enemyInc, 2))
-					end
-					extraDamage = round((extraDamage + enemyBase) * enemyInc, 2)
+					extraDamage = extraDamage + enemyDB:Sum("BASE", nil, "SelfCritMultiplier") / 100
+					extraDamage = round(extraDamage * enemyInc, 2)
 					if breakdown and enemyInc ~= 1 then
 						breakdown.CritMultiplier = {
 							s_format("%d%% ^8(additional extra damage)", (enemyDB:Sum("BASE", nil, "SelfCritMultiplier") + skillModList:Sum("BASE", cfg, "CritMultiplier")) / 100),
@@ -5525,13 +5504,6 @@ function calcs.offence(env, actor, activeSkill)
 			return not skillFlags.fakeHit or activeSkill.fakeHitAilment == ailment
 		end
 
-		local function ailmentSourceChances(ailment)
-			if skillFlags.fakeHit == false and activeSkill.fakeHitAilment == ailment then
-				return 100, pass.fakeHitCritChance or output.CritChance
-			end
-			return output.HitChance, output.CritChance
-		end
-
 		-- Check if the skill can inflict a given ailment
 		local function canDoAilment(ailmentType, damageType, defaultDamageTypes)
 			if not canDeal[damageType] or not allowsAilment(ailmentType) then
@@ -5593,9 +5565,6 @@ function calcs.offence(env, actor, activeSkill)
 					output[ailment .. damageType .. "Max"] = ailmentHitMax * more
 					if canCrit then
 						override = skillModList:Override(cfg, ailment .. damageType .. "CritDamage")
-						if not override and pass.fakeHitCritMultiplier and activeSkill.fakeHitAilment == ailment then
-							more = more * pass.fakeHitCritMultiplier / output.CritMultiplier
-						end
 						critMin = critMin + (override or output[damageType.."StoredCritMin"] or 0) * more
 						critMax = critMax + (override or output[damageType.."StoredCritMax"] or 0) * more
 					end
@@ -5770,8 +5739,7 @@ function calcs.offence(env, actor, activeSkill)
 				end
 			end
 
-			local hitChance, critChance = ailmentSourceChances(ailment)
-			globalOutput[ailment .. "ChancePerHit"] = output[ailment .. "ChanceOnHit"] * (1 - critChance / 100) + output[ailment .. "ChanceOnCrit"] * critChance / 100
+			globalOutput[ailment .. "ChancePerHit"] = output[ailment .. "ChanceOnHit"] * (1 - output.CritChance / 100) + output[ailment .. "ChanceOnCrit"] * output.CritChance / 100
 
 			-- We will be using a weighted average calculation
 			local maxStacks = 1
@@ -5804,10 +5772,10 @@ function calcs.offence(env, actor, activeSkill)
 			globalOutput[ailment .. "Duration"] = durationBase * durationMod / rateMod * debuffDurationMult
 
 			-- The chance any given hit applies ailment
-			local ailmentChance = globalOutput[ailment .. "ChancePerHit"] / 100
+			local ailmentChance = output[ailment .. "ChanceOnHit"] / 100 * (1 - output.CritChance / 100) + output[ailment .. "ChanceOnCrit"] / 100 * output.CritChance / 100
 
 			-- The average number of ailment that will be active on the enemy at once
-			local ailmentStacks = hitChance / 100 * ailmentChance * output.DpsMultiplier
+			local ailmentStacks = output.HitChance / 100 * ailmentChance * output.DpsMultiplier
 			local configStacks = (gasCloud or necrotic) and 0 or enemyDB:Sum("BASE", nil, "Multiplier:" .. ailment .. "Stacks")
 			if gasCloud then
 				-- Assume one active poison while the target is inside the cloud.
@@ -5843,7 +5811,7 @@ function calcs.offence(env, actor, activeSkill)
 				if configStacks > 0 then
 					t_insert(globalBreakdown[ailment .. "StackPotential"], s_format("%.2f ^8(ailment stacks config override)", configStacks))
 				else
-					t_insert(globalBreakdown[ailment .. "StackPotential"], s_format("%.2f ^8(chance to hit)", hitChance / 100))
+					t_insert(globalBreakdown[ailment .. "StackPotential"], s_format("%.2f ^8(chance to hit)", output.HitChance / 100))
 					t_insert(globalBreakdown[ailment .. "StackPotential"], s_format("* %.2f ^8(chance to apply)", ailmentChance))
 					if skillData.triggeredOnDeath then
 						t_insert(globalBreakdown[ailment .. "StackPotential"], s_format("* 1 ^8Cast on Death override"))
@@ -5898,7 +5866,7 @@ function calcs.offence(env, actor, activeSkill)
 					s_format("^8min combined sources + (max combined sources - min combined sources) * average roll"),
 					s_format("= %.2f", hitAvg),
 				}
-				if hitAvg ~= critAvg or critChance > 0 then
+				if hitAvg ~= critAvg or output.CritChance > 0 then
 					t_insert(globalBreakdown[ailment .. "DPS"], "")
 					t_insert(globalBreakdown[ailment .. "DPS"], "Crit Dmg Derivation:")
 					t_insert(globalBreakdown[ailment .. "DPS"], s_format("%.0f + (%.0f - %.0f) * %.2f%%", critMin, critMax, critMin, ailmentRollAverage))
@@ -5908,11 +5876,11 @@ function calcs.offence(env, actor, activeSkill)
 			end
 
 			-- Over-stacking stacks increases the chance a critical is present
-			local ailmentCritChance = 100 * (1 - m_pow(1 - critChance / 100, m_max(globalOutput[ailment .. "StackPotential"], 1)))
+			local ailmentCritChance = 100 * (1 - m_pow(1 - output.CritChance / 100, m_max(globalOutput[ailment .. "StackPotential"], 1)))
 			globalOutput[ailment .. "MagnitudeEffect"] = calcLib.mod(skillModList, dotCfg, "AilmentMagnitude")
 			local ailmentPercentBase = data.misc[ailment .. "PercentBase"] * globalOutput[ailment .. "MagnitudeEffect"]
 			-- A single application, unlike baseVal which favours the strongest of overlapping ailments
-			local applicationVal = calcAilmentDamage(ailment, critChance, (hitMin + hitMax) / 2, (critMin + critMax) / 2, true) * ailmentPercentBase
+			local applicationVal = calcAilmentDamage(ailment, output.CritChance, (hitMin + hitMax) / 2, (critMin + critMax) / 2, true) * ailmentPercentBase
 			local baseMinVal = calcAilmentDamage(ailment, ailmentCritChance, hitMin, 0, true) * ailmentPercentBase
 			local baseMaxVal = calcAilmentDamage(ailment, 100, hitMax, critMax, true) * ailmentPercentBase
 			local baseVal = calcAilmentDamage(ailment, ailmentCritChance, hitAvg, critAvg) * ailmentPercentBase
@@ -6193,9 +6161,8 @@ function calcs.offence(env, actor, activeSkill)
 			if ailment == "Ignite" then
 				-- Each hit inflicts Flammability of this magnitude, and the chance to Ignite is the total Flammability
 				-- on the target, including stacks from other hits in the last 8 seconds
-				local hitChance, critChance = ailmentSourceChances(ailment)
-				local hitRate = hitChance / 100 * (globalOutput.HitSpeed or globalOutput.Speed) * output.DpsMultiplier
-				local averageFlammability = hitElementalAilmentChance * (1 - critChance / 100) + critElementalAilmentChance * critChance / 100
+				local hitRate = output.HitChance / 100 * (globalOutput.HitSpeed or globalOutput.Speed) * output.DpsMultiplier
+				local averageFlammability = hitElementalAilmentChance * (1 - output.CritChance / 100) + critElementalAilmentChance * output.CritChance / 100
 				local otherFlammability = averageFlammability * m_max(hitRate * data.gameConstants.BaseFlammabilityDuration - 1, 0)
 				hitElementalAilmentChance = hitElementalAilmentChance + otherFlammability
 				critElementalAilmentChance = critElementalAilmentChance + otherFlammability
